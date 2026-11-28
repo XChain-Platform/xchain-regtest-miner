@@ -23,6 +23,7 @@
 const assert = require('assert');
 const sinon = require('sinon');
 const BlockchainConnector = require('../../../src/rpc/blockchain_connector');
+const { CHECK_BLOCK_DELAY_MS } = require('../../../src/XChainRegtestMiner/constants');
 
 // ═══════════════════════════════════════════════════════════════════════
 // Section E: Exponential Backoff Regression
@@ -80,7 +81,7 @@ describe('T1 Regression: Error Recovery & Backoff', function () {
             });
 
             // Track sleep calls to verify backoff
-            let sleepCalls = [];
+            const sleepCalls = [];
             miner.sleep = sinon.stub().callsFake(async (ms) => {
                 sleepCalls.push(ms);
                 if (sleepCalls.length >= 6) throw new Error('__LOOP_BREAK__');
@@ -92,15 +93,13 @@ describe('T1 Regression: Error Recovery & Backoff', function () {
                 if (e.message !== '__LOOP_BREAK__') throw e;
             }
 
-            // First error: backoff = min(1000 * 2^1, 30000) = 2000
-            // Second error: backoff = min(1000 * 2^2, 30000) = 4000
-            // Third error: backoff = min(1000 * 2^3, 30000) = 8000
             assert.ok(errorCount >= 3, 'Should have encountered errors');
-            // Verify that backoff values increase
-            const backoffSleeps = sleepCalls.filter((ms) => ms > 1000);
-            for (let i = 1; i < backoffSleeps.length; i++) {
-                assert.ok(backoffSleeps[i] >= backoffSleeps[i - 1], 'Backoff should increase or stay at cap');
-            }
+            assert.deepStrictEqual(
+                sleepCalls.slice(0, 3),
+                [CHECK_BLOCK_DELAY_MS * 2, CHECK_BLOCK_DELAY_MS * 4, CHECK_BLOCK_DELAY_MS * 8],
+                'backoff must double per consecutive error',
+            );
+            assert.strictEqual(sleepCalls[3], CHECK_BLOCK_DELAY_MS, 'a successful poll must restore the normal delay');
         });
     });
 });
@@ -112,15 +111,14 @@ describe('T1 Regression: Error Recovery & Backoff', function () {
             miner.maxTimeToMineTxs = 50;
             miner.addedTimeToMineTxs = 50;
 
-            // First few calls fail, then succeed, then fail again
             let callNum = 0;
             connectorStub.getRawMempool.callsFake(async () => {
                 callNum++;
-                if (callNum <= 2) throw new Error('fail');
-                return ['txid1'];
+                if (callNum <= 2 || callNum === 4) throw new Error('fail');
+                return [];
             });
 
-            let sleepArgs = [];
+            const sleepArgs = [];
             miner.sleep = sinon.stub().callsFake(async (ms) => {
                 sleepArgs.push(ms);
                 clock.tick(60);
@@ -133,8 +131,11 @@ describe('T1 Regression: Error Recovery & Backoff', function () {
                 if (e.message !== '__LOOP_BREAK__') throw e;
             }
 
-            // After success, if another error occurs the backoff should start low again
-            assert.ok(callNum > 2);
+            assert.deepStrictEqual(
+                sleepArgs.slice(0, 4),
+                [CHECK_BLOCK_DELAY_MS * 2, CHECK_BLOCK_DELAY_MS * 4, CHECK_BLOCK_DELAY_MS, CHECK_BLOCK_DELAY_MS * 2],
+                'the first error after success must restart backoff at twice the poll delay',
+            );
         });
     });
 });
