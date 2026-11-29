@@ -24,8 +24,8 @@
 const { noteMempoolChanged } = require('./status_mempool_read.js');
 const { assertMineSettled, settleAfterMineTimeout } = require('./mine_settle.js');
 
-// Runs one reorg RPC. A timeout or response-less failure may leave the node still
-// running it, so the caller's mine hold stays raised until the node settles.
+// Run one reorg RPC. A timeout or uncertain failure may leave the node still
+// running it, so keep the caller's mine hold raised until the node settles.
 async function callReorgRpc(method, call) {
     try {
         return await call();

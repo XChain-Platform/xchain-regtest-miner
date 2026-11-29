@@ -243,9 +243,43 @@ function uncertainExecutionTests() {
     });
 }
 
+function responseClassificationTests() {
+    it('flags intermediary responses without a JSON-RPC error as uncertain', async function () {
+        const cases = [
+            { status: 502, data: 'bad gateway' },
+            { status: 503, data: 'service unavailable' },
+            { status: 504, data: 'gateway timeout' },
+            { status: 500, data: 'internal server error' },
+            { status: 500, data: {} },
+        ];
+        for (const response of cases) {
+            axiosPostStub.rejects(Object.assign(new Error('intermediary failure'), { response }));
+            await assert.rejects(
+                connector.generateToAddress(1, 'addr'),
+                (err) => err.executionUncertain === true && err.timedOut === undefined,
+            );
+        }
+    });
+
+    it('leaves authentication rejections unflagged', async function () {
+        for (const status of [401, 403]) {
+            axiosPostStub.rejects(
+                Object.assign(new Error('authentication rejected'), {
+                    response: { status, data: 'authentication rejected' },
+                }),
+            );
+            await assert.rejects(
+                connector.generateToAddress(1, 'addr'),
+                (err) => err.executionUncertain === undefined && err.timedOut === undefined,
+            );
+        }
+    });
+}
+
 function transportFailureTests() {
     timeoutFlagTests();
     uncertainExecutionTests();
+    responseClassificationTests();
 }
 
 describe('BlockchainConnector', function () {

@@ -119,5 +119,14 @@ describe('BlockchainConnector', function () {
                 (err) => err.timedOut === undefined && err.executionUncertain === undefined,
             );
         });
+
+        it('flags a gateway response without a JSON-RPC error as uncertain', async function () {
+            axiosPostStub.rejects(
+                Object.assign(new Error('gateway timeout'), {
+                    response: { status: 504, data: 'gateway timeout' },
+                }),
+            );
+            await assert.rejects(connector.invalidateBlock('abc123'), (err) => err.executionUncertain === true);
+        });
     });
 });

@@ -35,6 +35,27 @@ function refuse(params, res, id) {
     res.json({ jsonrpc: '2.0', result: null, error: { code: -1, message: 'refused' }, id });
 }
 
+function gatewayTimeout(params, res) {
+    res.status(504).send('gateway timeout');
+}
+
+function registerGatewayTimeoutTest() {
+    it('CE-07c: a gateway timeout settles before releasing the queue', async function () {
+        const miner = createMiner(node);
+        miner.walletAddress = 'bcrt1qseed';
+        node.interceptMethod('generatetoaddress', gatewayTimeout);
+
+        const err = await miner.generateBlocksQueued(1).catch((e) => e);
+        await miner.pauseMining();
+
+        assert.strictEqual(err.executionUncertain, true);
+        assert.ok(
+            node.callsFor('getblockchaininfo').length >= QUIET_WINDOW_READS,
+            'the gateway failure must keep reading the node until its height holds still',
+        );
+    });
+}
+
 describe('Chaos: generatetoaddress connection reset (CE-07)', function () {
     before(async function () {
         node = new ChaosNode();
@@ -80,4 +101,6 @@ describe('Chaos: generatetoaddress connection reset (CE-07)', function () {
         assert.strictEqual(err.executionUncertain, undefined);
         assert.ok(node.callsFor('getblockchaininfo').length < QUIET_WINDOW_READS);
     });
+
+    registerGatewayTimeoutTest();
 });

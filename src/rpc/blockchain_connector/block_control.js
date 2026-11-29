@@ -17,6 +17,7 @@ const { logger } = require('./constants');
 const { isTimeout, rejectedRpcErrorMessage } = require('./rpc_error');
 
 const REQUEST_NOT_SENT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
+const AUTH_REJECTION_STATUS_CODES = new Set([401, 403]);
 
 // Log the node's own error from a non-2xx reply; the thrown message stays static.
 function logRejectedRpcError(error, prefix) {
@@ -24,12 +25,20 @@ function logRejectedRpcError(error, prefix) {
     if (nodeErr !== null) logger.error(prefix + nodeErr);
 }
 
+function executionMayBeInFlight(error) {
+    if (!error || typeof error !== 'object') return false;
+    if (!error.response) {
+        return typeof error.code === 'string' && !REQUEST_NOT_SENT_CODES.has(error.code);
+    }
+    // Treat only a node JSON-RPC error or an authentication rejection as proof
+    // that the requested operation did not continue behind the HTTP response.
+    return rejectedRpcErrorMessage(error) === null && !AUTH_REJECTION_STATUS_CODES.has(error.response.status);
+}
+
 function staticRpcError(message, error) {
     const err = new Error(message);
     if (isTimeout(error)) err.timedOut = true;
-    else if (!error.response && typeof error.code === 'string' && !REQUEST_NOT_SENT_CODES.has(error.code)) {
-        err.executionUncertain = true;
-    }
+    else if (executionMayBeInFlight(error)) err.executionUncertain = true;
     return err;
 }
 
@@ -84,8 +93,8 @@ module.exports = {
             throw new Error('Error generating to address');
         } catch (error) {
             logRejectedRpcError(error, 'generatetoaddress returned no result: ');
-            // A response-less transport failure may arrive after the node accepted
-            // the request, so the mine queue must settle before another control runs.
+            // Hold the mine queue when a transport or intermediary failure does not
+            // prove the node rejected the request before starting it.
             throw staticRpcError('Error generating to address', error);
         }
     },
