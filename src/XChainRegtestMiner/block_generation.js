@@ -52,7 +52,7 @@ function sendFundsMaxAmount() {
 // because the node did generate them. A delta past the request means something
 // else mined meanwhile, so it is capped rather than claimed.
 function reportPartialMine(err, requested, startHeight, endHeight) {
-    if (!err || typeof err !== 'object') return;
+    if (!err || typeof err !== 'object') return null;
     const mined =
         startHeight !== null && endHeight !== null ? Math.min(Math.max(0, endHeight - startHeight), requested) : null;
     err.requestedBlocks = requested;
@@ -62,6 +62,20 @@ function reportPartialMine(err, requested, startHeight, endHeight) {
         this._lastMineAt = Date.now();
         logger.warn('generatetoaddress failed after the node mined ' + mined + ' of ' + requested + ' blocks');
     }
+    return mined;
+}
+
+async function readCompletedMineHashes(startHeight, count) {
+    if (typeof this.connector.getBlockHash !== 'function') return null;
+    const hashes = [];
+    try {
+        for (let offset = 1; offset <= count; offset++) {
+            hashes.push(await this.connector.getBlockHash(startHeight + offset));
+        }
+    } catch (err) {
+        return null;
+    }
+    return hashes;
 }
 
 // Graceful shutdown on SIGTERM/SIGINT: stop the mining loop, close the API
@@ -190,7 +204,17 @@ module.exports = {
                 err && (err.timedOut || err.executionUncertain)
                     ? await settleAfterMineTimeout.call(this)
                     : await readNodeHeight.call(this);
-            reportPartialMine.call(this, err, numberOfBlocks, startHeight, endHeight);
+            const mined = reportPartialMine.call(this, err, numberOfBlocks, startHeight, endHeight);
+            const timedOut = err && (err.timedOut || err.executionUncertain);
+            const complete =
+                mined === numberOfBlocks &&
+                startHeight !== null &&
+                endHeight !== null &&
+                endHeight - startHeight === numberOfBlocks;
+            if (timedOut && complete) {
+                const recoveredHashes = await readCompletedMineHashes.call(this, startHeight, numberOfBlocks);
+                if (recoveredHashes !== null) return recoveredHashes;
+            }
             throw err;
         } finally {
             // Even a failed mine may have landed blocks and emptied the mempool.
