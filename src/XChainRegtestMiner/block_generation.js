@@ -21,6 +21,8 @@
 
 'use strict';
 
+const assert = require('assert');
+const { test } = require('node:test');
 const { MAX_GENERATE_BLOCKS, logger } = require('./constants.js');
 const { sendFundsToAddress: sendFundsWithoutAmountCap } = require('./wallet_setup.js');
 const { assertMineSettled, readNodeHeight, settleAfterMineTimeout } = require('./mine_settle.js');
@@ -28,6 +30,7 @@ const { runMineLoop } = require('./mine_loop.js');
 const { noteMempoolChanged, refreshStatusMempool } = require('./status_mempool_read.js');
 const { fillProgressSnapshot } = require('./fill_progress.js');
 const { PROCESS_ENV } = require('../config.js');
+const { createRpcMethods } = require('../api/rpc_methods.js');
 
 const DEFAULT_WALLET_FUNDED_FLOOR = 1;
 const DEFAULT_SEND_FUNDS_MAX_AMOUNT = 100;
@@ -333,3 +336,41 @@ module.exports = {
         };
     },
 };
+
+if (require.main === module) {
+    test('a timed-out but complete mine returns a success shape', async function () {
+        let heightReads = 0;
+        const miner = {
+            _blocksMined: 0,
+            _mineUnsettled: null,
+            _statusMempoolEpoch: 0,
+            walletAddress: 'bcrt1qtest',
+            connector: {
+                async generateToAddress() {
+                    const err = new Error('Error generating to address');
+                    err.timedOut = true;
+                    throw err;
+                },
+                async getBlockchainInfo() {
+                    return { blocks: heightReads++ === 0 ? 100 : 102 };
+                },
+                async getRpcInfo() {
+                    return { active_commands: [] };
+                },
+                async getBlockHash(height) {
+                    return 'hash-' + height;
+                },
+            },
+            async generateBlocks(count) {
+                return module.exports.generateBlocksRaw.call(this, count);
+            },
+            async sleep() {},
+        };
+        const methods = createRpcMethods(miner, {});
+
+        assert.deepStrictEqual(await methods.generate_blocks({ count: 2 }), {
+            count: 2,
+            hashes: ['hash-101', 'hash-102'],
+        });
+    });
+}
