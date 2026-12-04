@@ -184,11 +184,34 @@ function createBodyParseErrorHandler(logger) {
     };
 }
 
-function createApiApp(logger) {
+// Turns the miner's origin setting into the cors package's origin option: unset
+// or empty disables CORS, one origin or a comma list is an allowlist. A wildcard
+// on a keyless miner would hand send_funds and invalidate_block to any web page,
+// so it disables CORS instead and says so at boot.
+function resolveCorsOrigin(raw, apiKey, logger) {
+    if (raw == null) return false;
+    const origins = String(raw)
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean);
+    if (origins.length === 0) return false;
+    if (origins.includes('*')) {
+        if (apiKey) return '*';
+        if (logger && typeof logger.warn === 'function') {
+            logger.warn('MINER_CORS_ORIGIN wildcard ignored: CORS stays disabled while MINER_API_KEY is unset.');
+        }
+        return false;
+    }
+    // An array makes cors echo only a matching origin and omit the header for
+    // every other page.
+    return origins;
+}
+
+function createApiApp(logger, { corsOrigin, apiKey } = {}) {
     const app = express();
     app.use(helmet());
     app.use(bodyParser.json());
-    app.use(cors());
+    app.use(cors({ origin: resolveCorsOrigin(corsOrigin, apiKey, logger) }));
     app.use(createBodyParseErrorHandler(logger));
     return app;
 }
@@ -235,7 +258,7 @@ function createStartApi({ config, environment, logger, createHealthController, m
 
         startMinerDetached(miner, logger);
 
-        const app = createApiApp(logger);
+        const app = createApiApp(logger, { corsOrigin: config.corsOrigin, apiKey: config.apiKey });
         warnWhenApiIsOpen();
         installAuthentication(app, config.apiKey, logger);
         const healthController = createHealthController(miner);
@@ -253,6 +276,7 @@ module.exports = {
     createMiner,
     createStartApi,
     listenApi,
+    resolveCorsOrigin,
     startMinerDetached,
     validateEnvVars,
     verifyNodeChain,

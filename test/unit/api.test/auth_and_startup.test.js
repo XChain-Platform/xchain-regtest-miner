@@ -138,15 +138,25 @@ describe('API startup HTTP seams', function () {
         app.post('/probe', (req, res) => res.json(req.body));
         const server = http.createServer(app);
         await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+        const url = 'http://127.0.0.1:' + server.address().port + '/probe';
 
         try {
-            const response = await fetch('http://127.0.0.1:' + server.address().port + '/probe', {
+            const preflight = await fetch(url, {
+                method: 'OPTIONS',
+                headers: {
+                    Origin: 'app://hostile',
+                    'Access-Control-Request-Method': 'POST',
+                    'Access-Control-Request-Headers': 'content-type',
+                },
+            });
+            const response = await fetch(url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', Origin: 'app://hostile' },
                 body: JSON.stringify({ ready: true }),
             });
+            assert.strictEqual(preflight.headers.get('access-control-allow-origin'), null);
             assert.deepStrictEqual(await response.json(), { ready: true });
-            assert.strictEqual(response.headers.get('access-control-allow-origin'), '*');
+            assert.strictEqual(response.headers.get('access-control-allow-origin'), null);
             assert.strictEqual(response.headers.get('x-content-type-options'), 'nosniff');
         } finally {
             await new Promise((resolve) => server.close(resolve));

@@ -20,11 +20,8 @@
 const assert = require('assert');
 const sinon = require('sinon');
 const http = require('http');
-const express = require('express');
-const bodyParser = require('body-parser');
-const helmet = require('helmet');
-const cors = require('cors');
 const { mountJsonRpc } = require('../../src/api');
+const { createApiApp } = require('../../src/api/startup');
 
 let app, server, port, miner;
 
@@ -90,11 +87,7 @@ function createJsonRpcController() {
 function startApp(done) {
     miner = createMiner();
 
-    // Recreate the exact Express stack from api.js
-    app = express();
-    app.use(helmet());
-    app.use(bodyParser.json());
-    app.use(cors());
+    app = createApiApp(undefined, { corsOrigin: 'app://wallet' });
     mountJsonRpc(app, createJsonRpcController());
 
     server = app.listen(0, '127.0.0.1', () => {
@@ -300,7 +293,7 @@ describe('Seam A: HTTP ↔ JSON-RPC controller', function () {
                 path: '/',
                 method: 'OPTIONS',
                 headers: {
-                    Origin: 'http://localhost:3000',
+                    Origin: 'app://wallet',
                     'Access-Control-Request-Method': 'POST',
                 },
             });
@@ -317,12 +310,12 @@ describe('Seam A: HTTP ↔ JSON-RPC controller', function () {
                     headers: {
                         'Content-Type': 'application/json',
                         'Content-Length': Buffer.byteLength(body),
-                        Origin: 'http://localhost:3000',
+                        Origin: 'app://wallet',
                     },
                 },
                 body,
             );
-            assert.strictEqual(res.headers['access-control-allow-origin'], '*');
+            assert.strictEqual(res.headers['access-control-allow-origin'], 'app://wallet');
         });
     });
 });
