@@ -4,8 +4,8 @@
 # XChain Platform Regtest Miner
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.21.0-blue" alt="Version">
-  <img src="https://img.shields.io/badge/tests-1%2C132%2B%20passing-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/tests-1%2C582%2B%20passing-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/node-%3E%3D22-green" alt="Node">
   <img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue" alt="License">
 </p>
@@ -96,13 +96,13 @@ npm run api
 | Command                      | Description                                                                                     |
 | ---------------------------- | ----------------------------------------------------------------------------------------------- |
 | `npm run api`                | Start the miner and JSON-RPC API server                                                         |
-| `npm test`                   | All tests (~1,104 tests)                                                                        |
+| `npm test`                   | All tests (~1,554 tests)                                                                        |
 | `npm run test:smoke`         | Smoke tests (12 tests)                                                                          |
-| `npm run test:e2e`           | End-to-end tests (26 tests)                                                                     |
-| `npm run test:security`      | Security tests (input validation, error sanitization, env validation, API hardening, 159 tests) |
+| `npm run test:e2e`           | End-to-end tests (77 tests)                                                                     |
+| `npm run test:security`      | Security tests (input validation, error sanitization, env validation, API hardening, 161 tests) |
 | `npm run test:fuzz`          | Fuzz tests (property-based via fast-check, 124 tests)                                           |
 | `npm run test:fuzz:quick`    | Quick fuzz (60s timeout, 124 tests)                                                             |
-| `npm run test:chaos`         | Chaos engineering tests (22 tests)                                                              |
+| `npm run test:chaos`         | Chaos engineering tests (25 tests)                                                              |
 | `npm run test:performance`   | Performance tests (28 tests)                                                                    |
 | `npm run test:mutation`      | Mutation testing (Stryker Mutator)                                                              |
 | `npm run test:mutation:unit` | Unit-only mutation testing                                                                      |
