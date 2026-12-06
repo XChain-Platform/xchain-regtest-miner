@@ -40,6 +40,17 @@ function assertRpcCall(expectedMethod, expectedParams) {
     assert.deepStrictEqual(config.auth, { username: 'rpcuser', password: 'rpcpass' });
 }
 
+function registerGatewayResponseUncertaintyTest() {
+    it('flags a gateway response without a JSON-RPC error as uncertain', async function () {
+        axiosPostStub.rejects(
+            Object.assign(new Error('gateway timeout'), {
+                response: { status: 504, data: 'gateway timeout' },
+            }),
+        );
+        await assert.rejects(connector.reconsiderBlock('abc123'), (err) => err.executionUncertain === true);
+    });
+}
+
 describe('BlockchainConnector', function () {
     beforeEach(setup);
     afterEach(teardown);
@@ -83,6 +94,8 @@ describe('BlockchainConnector', function () {
                 (err) => err.timedOut === undefined && err.executionUncertain === undefined,
             );
         });
+
+        registerGatewayResponseUncertaintyTest();
 
         // reconsiderblock answers result:null on success, so the absence of an error
         // member is not itself a success signal: an empty or truncated body could

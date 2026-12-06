@@ -7,9 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-05
+
+### Changed
+
+- Tests cover recovery of a completed timed-out mine.
+- The repository is formatted with prettier and gains a scheduled mutation testing workflow.
+- Contributions route to develop, and master is guarded against non-release pull requests.
+
+### Fixed
+
+- Completed mines that time out are recovered.
+- The mine queue stays held until the node stops a timed-out generate.
+- Auto-mining resumes when the node refuses invalidate_block.
+- Empty batches, null ids and non-object batch elements are answered without crashing.
+- A failed generate_blocks reports the blocks it actually mined.
+- A running mempool fill is reported as paused, and cancel_fill_mempool reports progress.
+- Status node reads are bounded.
+- Dogecoin mempool fill transactions clear the mining fee floor, and the fill split confirmation is fixed.
+- A lost miner wallet is reloaded on a balance read.
+- Node chain state is flushed to disk at most every five minutes while idle mining.
+- Miner status shows the resolved boot idle-mine interval.
+- The coin registry is re-vendored for the mainnet genesis re-pin.
+- Pre-ready start tests wait for the first mine instead of a fixed spin.
+
 ### Security
 
-- Pin the base image to Node 22.23.4 by digest for the October 2026 Node.js security release.
+- The regtest miner has its own CORS origin allowlist and refuses a keyless wildcard.
+- Wallet funding floors and per-call caps are enforced.
+- Non-numeric mock time timestamps, junk control parameters and Object prototype method names are refused.
+- Malformed or oversized request bodies are answered with a JSON error and no logged stack trace.
+- Dependencies are updated for published security advisories, including bitcoinjs-lib, tiny-secp256k1, axios and qs.
+- The base image is pinned to the current Node 22 release by digest.
 
 ## [0.21.0] - 2026-09-29
 

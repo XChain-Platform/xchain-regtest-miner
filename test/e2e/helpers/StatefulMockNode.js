@@ -19,8 +19,8 @@
  *
  * The `daemon` option selects which daemon's RPC surface it answers with:
  * 'legacy' (the default) keeps settxfee as LTC v0.21 does, 'doge114' also
- * refuses the named sendtoaddress arguments Dogecoin v1.14 lacks (fee_rate,
- * verbose) and has no walletname, starts with its one unnamed wallet loaded and
+ * refuses sendtoaddress positional arity outside 2..5 and named arguments
+ * Dogecoin v1.14 lacks (fee_rate, verbose), has no walletname, and starts with its one unnamed wallet loaded and
  * answers createwallet, loadwallet and listwallets with method-not-found as a
  * single-wallet daemon does, both report the current paytxfee, and 'core31' answers settxfee with
  * method-not-found as Bitcoin Core 31 does, on the base URL and on any
@@ -48,9 +48,13 @@ const WALLET_METHODS = ['getwalletinfo', 'getnewaddress', 'getbalance', 'settxfe
 // Name the sendtoaddress arguments Dogecoin v1.14 takes; any other name is refused.
 const DOGE114_SENDTOADDRESS_ARGS = ['address', 'amount', 'comment', 'comment_to', 'subtractfeefromamount'];
 
-// Throws the -8 Dogecoin v1.14 answers for a named sendtoaddress argument it lacks.
+// Reject Dogecoin v1.14 sendtoaddress arity and named arguments it lacks.
 function refuseUnknownDogeSendArgs(params) {
-    if (!params || Array.isArray(params)) return;
+    if (!params) return;
+    if (Array.isArray(params)) {
+        if (params.length >= 2 && params.length <= 5) return;
+        throw rpcError(-1, 'sendtoaddress "address" amount ( "comment" "comment_to" subtractfeefromamount )');
+    }
     const unknown = Object.keys(params).find((name) => !DOGE114_SENDTOADDRESS_ARGS.includes(name));
     if (unknown === undefined) return;
     const err = new Error('Unknown named parameter ' + unknown);
@@ -396,6 +400,7 @@ class StatefulMockNode {
         }
         const amount = Array.isArray(params) ? params[0] : params && params.amount;
         if (amount === undefined) throw rpcError(-1, 'settxfee requires an amount');
+        this._assertWalletLoaded();
         if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) {
             throw rpcError(-3, 'Invalid amount');
         }

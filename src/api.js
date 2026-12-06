@@ -38,6 +38,10 @@ const NODE_PORT = envConfig.NODE_PORT;
 const NODE_USER = envConfig.NODE_USER;
 const NODE_PASSWORD = envConfig.NODE_PASSWORD;
 const REGTEST_MINER_API_PORT = envConfig.REGTEST_MINER_API_PORT;
+// Browser origin allowlist for the miner alone. A miner-specific name keeps the
+// shared CORS_ORIGIN, which regtest installers set to '*' for every service,
+// from opening the miner's state-changing methods to any web page.
+const MINER_CORS_ORIGIN = envConfig.MINER_CORS_ORIGIN;
 
 // Optional API key for the miner's own JSON-RPC surface. When set, every request
 // must supply the matching value in the X-API-Key header; unset (default) means
@@ -100,6 +104,7 @@ const startApi = createStartApi({
         nodeUser: NODE_USER,
         nodePassword: NODE_PASSWORD,
         apiPort: REGTEST_MINER_API_PORT,
+        corsOrigin: MINER_CORS_ORIGIN,
         apiKey: MINER_API_KEY,
     },
     environment: envConfig.PROCESS_ENV,

@@ -20,12 +20,9 @@
 const assert = require('assert');
 const sinon = require('sinon');
 const http = require('http');
-const express = require('express');
-const bodyParser = require('body-parser');
-const helmet = require('helmet');
-const cors = require('cors');
 const XChainRegtestMiner = require('../../src/XChainRegtestMiner');
 const { mountJsonRpc } = require('../../src/api');
+const { createApiApp } = require('../../src/api/startup');
 const StatefulMockNode = require('./helpers/StatefulMockNode');
 
 function createJsonRpcController(miner) {
@@ -114,11 +111,7 @@ async function startApiContext() {
 
     await waitForWallet(miner);
 
-    // Build Express app with real miner (same structure as api.js)
-    const app = express();
-    app.use(helmet());
-    app.use(bodyParser.json());
-    app.use(cors());
+    const app = createApiApp();
     mountJsonRpc(app, createJsonRpcController(miner));
 
     let apiServer;

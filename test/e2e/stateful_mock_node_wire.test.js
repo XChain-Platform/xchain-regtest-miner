@@ -47,6 +47,54 @@ async function assertNoWalletLoaded(daemon, status) {
             assert.strictEqual(reply.body.error.code, -18, method);
             assert.match(reply.body.error.message, /no wallet is loaded/i);
         }
+        if (daemon !== 'core31') {
+            const reply = await rawRpc(node, '/', {
+                jsonrpc: '2.0',
+                method: 'settxfee',
+                params: [0.001],
+                id: 5,
+            });
+            assert.strictEqual(reply.status, status, 'settxfee');
+            assert.strictEqual(reply.body.error.code, -18, 'settxfee');
+            assert.match(reply.body.error.message, /no wallet is loaded/i);
+            assert.strictEqual(node.walletFeeRate, 0);
+            assert.deepStrictEqual(node.loadedWallets(), []);
+        }
+    });
+}
+
+function registerDogePositionalSendBoundsTest() {
+    it('enforces doge114 positional send bounds before changing wallet state', async function () {
+        await withNode('doge114', async (node) => {
+            await fundedNode(node);
+            const balance = node.matureBalance;
+            const tooMany = [DEST, 1.0, '', '', false, false, null, 'unset', null, 100];
+            const reply = await rawRpc(node, '/', {
+                jsonrpc: '2.0',
+                method: 'sendtoaddress',
+                params: tooMany,
+                id: 6,
+            });
+            assert.strictEqual(reply.status, 500);
+            assert.strictEqual(reply.body.error.code, -1);
+            assert.match(reply.body.error.message, /^sendtoaddress "address" amount/);
+            assert.strictEqual(node.matureBalance, balance);
+            assert.strictEqual(node.mempool.length, 0);
+
+            const tooFew = await rawRpc(node, '/', {
+                jsonrpc: '2.0',
+                method: 'sendtoaddress',
+                params: [DEST],
+                id: 7,
+            });
+            assert.strictEqual(tooFew.status, 500);
+            assert.strictEqual(tooFew.body.error.code, -1);
+            assert.strictEqual(node.matureBalance, balance);
+            assert.strictEqual(node.mempool.length, 0);
+
+            const accepted = await rpc(node, 'sendtoaddress', [DEST, 1.0, '', '', false]);
+            assert.strictEqual(typeof accepted.result, 'string');
+        });
     });
 }
 
@@ -132,6 +180,8 @@ describe('E2E: StatefulMockNode doge114 and no-wallet wire contract', function (
     it('refuses a named verbose send in doge114 mode', async function () {
         await assertDogeRefusesNamedArg({ verbose: true });
     });
+
+    registerDogePositionalSendBoundsTest();
 
     it('accepts a named address and amount and omits walletname in doge114 mode', async function () {
         await withNode('doge114', async (node) => {

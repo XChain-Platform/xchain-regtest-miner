@@ -4,8 +4,8 @@
 # XChain Platform Regtest Miner
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.21.0-blue" alt="Version">
-  <img src="https://img.shields.io/badge/tests-1%2C132%2B%20passing-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/tests-1%2C582%2B%20passing-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/node-%3E%3D22-green" alt="Node">
   <img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue" alt="License">
 </p>
@@ -83,6 +83,7 @@ npm run api
 | `NODE_USER`                   | Yes      | (none)           | RPC username                                                                                                                                                                                                                                                                    |
 | `NODE_PASSWORD`               | Yes      | (none)           | RPC password                                                                                                                                                                                                                                                                    |
 | `REGTEST_MINER_API_PORT`      | Yes      | (none)           | Miner JSON-RPC API listening port (1-65535)                                                                                                                                                                                                                                     |
+| `MINER_CORS_ORIGIN`           | No       | Disabled         | Browser origin allowlist, as one origin or a comma-separated list; unset or empty disables CORS; any `*` entry disables CORS unless `MINER_API_KEY` is set; the shared `CORS_ORIGIN` is never read; browser-based developer faucets must list their origin                      |
 | `MINER_API_KEY`               | No       | Disabled         | When set, requires a matching `X-API-Key` header on every request (401 otherwise); `ping`/`status`/`health` are always exempt                                                                                                                                                   |
 | `NODE_RPC_TIMEOUT`            | No       | `60000`          | HTTP timeout in milliseconds for coin node JSON-RPC calls; a value that is not a plain non-negative integer falls back to `60000`, and `0` disables the timeout                                                                                                                 |
 | `MINER_WALLET_GRACE_MS`       | No       | `60000`          | Cold-start grace before `health` calls a not-yet-ready wallet a stall; keep the Docker `--start-period` at least this long                                                                                                                                                      |
@@ -95,13 +96,13 @@ npm run api
 | Command                      | Description                                                                                     |
 | ---------------------------- | ----------------------------------------------------------------------------------------------- |
 | `npm run api`                | Start the miner and JSON-RPC API server                                                         |
-| `npm test`                   | All tests (~1,104 tests)                                                                        |
+| `npm test`                   | All tests (~1,554 tests)                                                                        |
 | `npm run test:smoke`         | Smoke tests (12 tests)                                                                          |
-| `npm run test:e2e`           | End-to-end tests (26 tests)                                                                     |
-| `npm run test:security`      | Security tests (input validation, error sanitization, env validation, API hardening, 159 tests) |
+| `npm run test:e2e`           | End-to-end tests (77 tests)                                                                     |
+| `npm run test:security`      | Security tests (input validation, error sanitization, env validation, API hardening, 161 tests) |
 | `npm run test:fuzz`          | Fuzz tests (property-based via fast-check, 124 tests)                                           |
 | `npm run test:fuzz:quick`    | Quick fuzz (60s timeout, 124 tests)                                                             |
-| `npm run test:chaos`         | Chaos engineering tests (22 tests)                                                              |
+| `npm run test:chaos`         | Chaos engineering tests (25 tests)                                                              |
 | `npm run test:performance`   | Performance tests (28 tests)                                                                    |
 | `npm run test:mutation`      | Mutation testing (Stryker Mutator)                                                              |
 | `npm run test:mutation:unit` | Unit-only mutation testing                                                                      |
