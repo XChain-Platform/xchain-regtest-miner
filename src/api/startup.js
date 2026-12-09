@@ -20,6 +20,7 @@ const XChainRegtestMiner = require('../XChainRegtestMiner');
 const { installAuthentication } = require('./auth');
 const { createRpcMethods } = require('./rpc_methods');
 const { DEFAULT_NODE_FLUSH_INTERVAL_MS } = require('../XChainRegtestMiner/constants.js');
+const { parseNodeEndpoint } = require('../rpc/node_endpoint');
 
 const REQUIRED_ENV_VARS = ['NETWORK', 'NODE_URL', 'NODE_PORT', 'NODE_USER', 'NODE_PASSWORD', 'REGTEST_MINER_API_PORT'];
 
@@ -56,6 +57,7 @@ function validateEnvVars(environment, network, logger) {
     if (missing.length > 0) {
         logger.error('Missing required environment variables: ' + missing.join(', '));
         process.exit(1);
+        return;
     }
     const portVars = ['NODE_PORT', 'REGTEST_MINER_API_PORT'];
     for (const name of portVars) {
@@ -68,7 +70,7 @@ function validateEnvVars(environment, network, logger) {
     // Refuse mainnet outright. This tool auto-mines and exposes an
     // unauthenticated send_funds endpoint by default; pointed at a live mainnet
     // node it would drain a funded wallet via sendtoaddress. regtest is the
-    // intended target; testnet is tolerated for faucet-style flows (valueless coins).
+    // intended target; testnet is tolerated only for authenticated faucet-style flows.
     // This label check is the cheap first gate; verifyNodeChain backs it at startup
     // with the node's own getblockchaininfo answer.
     const validNetworks = ['regtest', 'testnet'];
@@ -82,12 +84,30 @@ function validateEnvVars(environment, network, logger) {
         );
         process.exit(1);
     }
-    const nodeUrl = environment.NODE_URL;
-    if (nodeUrl !== 'localhost' && nodeUrl !== '127.0.0.1') {
+    if (
+        network === 'testnet' &&
+        (typeof environment.MINER_API_KEY !== 'string' || environment.MINER_API_KEY.trim() === '')
+    ) {
+        logger.error(
+            'MINER_API_KEY is required when NETWORK resolves to testnet because testnet miners are shared deployments.',
+        );
+        process.exit(1);
+        return;
+    }
+    let nodeEndpoint;
+    try {
+        nodeEndpoint = parseNodeEndpoint(environment.NODE_URL, environment.NODE_PORT);
+    } catch (err) {
+        logger.error(err.message);
+        process.exit(1);
+        return;
+    }
+    const loopbackHosts = ['localhost', '127.0.0.1', '::1'];
+    if (nodeEndpoint.scheme === 'http' && !loopbackHosts.includes(nodeEndpoint.host.toLowerCase())) {
         logger.warn(
-            'WARNING: NODE_URL is not localhost (' +
-                nodeUrl +
-                '). RPC credentials will be transmitted over the network in plaintext.',
+            'WARNING: NODE_URL uses plaintext HTTP away from loopback (' +
+                nodeEndpoint.host +
+                '). Use NODE_URL=https://<host> behind a TLS proxy to encrypt RPC credentials.',
         );
     }
 }

@@ -10,6 +10,7 @@
 
 const assert = require('assert');
 const sinon = require('sinon');
+const { validateEnvVars } = require('../../src/api/startup');
 
 let originalEnv;
 let processExitStub;
@@ -40,46 +41,12 @@ function setValidEnv() {
     process.env.NODE_USER = 'rpcuser';
     process.env.NODE_PASSWORD = 'rpcpass';
     process.env.REGTEST_MINER_API_PORT = '8080';
+    process.env.MINER_API_KEY = 'test-key';
 }
 
-// Re-implement the validation function as defined in api.js for testing
 function getValidateEnvVars() {
-    const REQUIRED_ENV_VARS = [
-        'NETWORK',
-        'NODE_URL',
-        'NODE_PORT',
-        'NODE_USER',
-        'NODE_PASSWORD',
-        'REGTEST_MINER_API_PORT',
-    ];
-
-    return function validateEnvVars() {
-        const missing = REQUIRED_ENV_VARS.filter((name) => !process.env[name] || process.env[name].trim() === '');
-        if (missing.length > 0) {
-            console.error('Missing required environment variables: ' + missing.join(', '));
-            process.exit(1);
-        }
-        const portVars = ['NODE_PORT', 'REGTEST_MINER_API_PORT'];
-        for (const name of portVars) {
-            const val = parseInt(process.env[name], 10);
-            if (isNaN(val) || val < 1 || val > 65535) {
-                console.error(name + ' must be a valid port number (1-65535)');
-                process.exit(1);
-            }
-        }
-        const validNetworks = ['regtest', 'testnet', 'mainnet'];
-        if (!validNetworks.includes(process.env.NETWORK)) {
-            console.error('NETWORK must be one of: ' + validNetworks.join(', '));
-            process.exit(1);
-        }
-        const nodeUrl = process.env.NODE_URL;
-        if (nodeUrl !== 'localhost' && nodeUrl !== '127.0.0.1') {
-            console.warn(
-                'WARNING: NODE_URL is not localhost (' +
-                    nodeUrl +
-                    '). RPC credentials will be transmitted over the network in plaintext.',
-            );
-        }
+    return function validateCurrentEnvironment() {
+        validateEnvVars(process.env, process.env.NETWORK, console);
     };
 }
 
@@ -277,9 +244,9 @@ describe('Security: Environment Variable Validation (SEC-005, SEC-017, SEC-018)'
             assert.strictEqual(processExitStub.callCount, 0);
         });
 
-        it('accepts mainnet', function () {
+        it('refuses mainnet', function () {
             validateNetwork('mainnet');
-            assert.strictEqual(processExitStub.callCount, 0);
+            assert.ok(processExitStub.calledWith(1));
         });
     });
 });
@@ -315,6 +282,7 @@ describe('Security: Environment Variable Validation (SEC-005, SEC-017, SEC-018)'
             assert.ok(warnMsg.includes('WARNING'));
             assert.ok(warnMsg.includes('10.0.0.5'));
             assert.ok(warnMsg.includes('plaintext'));
+            assert.ok(warnMsg.includes('NODE_URL=https://<host>'));
         });
 
         it('warns when NODE_URL is a hostname', function () {

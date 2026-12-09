@@ -196,13 +196,12 @@ describe('Security: Error Sanitization & Information Disclosure', function () {
 
         it('sendFundsToAddress error does not include the address', async function () {
             const maliciousAddress = '<script>alert("xss")</script>';
-            try {
-                await minerInstance.sendFundsToAddress(maliciousAddress, 1.0);
-            } catch (err) {
-                // The error message should be generic, not containing the address
-                // Even the validation error message is generic
-                assert.ok(!err.message.includes('<script>'));
-            }
+            minerConnectorStub.sendToAddress.rejects(new Error('Error sending funds to address'));
+
+            await assert.rejects(
+                () => minerInstance.sendFundsToAddress(maliciousAddress, 1.0),
+                (err) => err && !err.message.includes('<script>'),
+            );
         });
 
         it('setMiningTime error does not include raw values', async function () {

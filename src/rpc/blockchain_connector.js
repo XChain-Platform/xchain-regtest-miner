@@ -22,6 +22,7 @@ const axios = require('axios');
 const http = require('http');
 const https = require('https');
 const config = require('../config');
+const { parseNodeEndpoint } = require('./node_endpoint');
 const chainQueries = require('./blockchain_connector/chain_queries.js');
 const walletRpc = require('./blockchain_connector/wallet_rpc.js');
 const blockControl = require('./blockchain_connector/block_control.js');
@@ -35,7 +36,8 @@ axios.defaults.httpsAgent = new https.Agent({ keepAlive: true });
 
 class BlockchainConnector {
     constructor(url, port, rpcUser, rpcPassword) {
-        this.url = 'http://' + url + ':' + port;
+        this.url =
+            url == null || String(url).trim() === '' ? 'http://' + url + ':' + port : parseNodeEndpoint(url, port).url;
         this.port = port;
         this.rpcUser = rpcUser;
         this.rpcPassword = rpcPassword;

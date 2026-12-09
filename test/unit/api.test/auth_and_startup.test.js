@@ -93,6 +93,41 @@ describe('API startup configuration seams', function () {
 
         assert.strictEqual(logger.error.called, false);
         assert.strictEqual(logger.warn.called, false);
+        const exit = sinon.stub(process, 'exit');
+        const missingKeyLogger = { error: sinon.stub(), warn: sinon.stub() };
+
+        validateEnvVars(validEnvironment({ NETWORK: 'bitcoin-testnet' }), 'testnet', missingKeyLogger);
+
+        assert(exit.calledOnceWithExactly(1));
+        assert(missingKeyLogger.error.calledOnceWithMatch(/MINER_API_KEY/));
+        exit.resetHistory();
+        const blankKeyLogger = { error: sinon.stub(), warn: sinon.stub() };
+
+        validateEnvVars(
+            validEnvironment({ NETWORK: 'bitcoin-testnet', MINER_API_KEY: '   ' }),
+            'testnet',
+            blankKeyLogger,
+        );
+
+        assert(exit.calledOnceWithExactly(1));
+        assert(blankKeyLogger.error.calledOnceWithMatch(/MINER_API_KEY/));
+        exit.resetHistory();
+        const keyedLogger = { error: sinon.stub(), warn: sinon.stub() };
+
+        validateEnvVars(
+            validEnvironment({ NETWORK: 'bitcoin-testnet', MINER_API_KEY: 'test-key' }),
+            'testnet',
+            keyedLogger,
+        );
+
+        assert.strictEqual(exit.called, false);
+        assert.strictEqual(keyedLogger.error.called, false);
+    });
+});
+
+describe('API startup configuration seams', function () {
+    afterEach(function () {
+        sinon.restore();
     });
 
     it('warns when node RPC points away from loopback', function () {
@@ -102,6 +137,26 @@ describe('API startup configuration seams', function () {
 
         assert(logger.warn.calledOnce);
         assert.match(logger.warn.firstCall.args[0], /plaintext/);
+        assert.match(logger.warn.firstCall.args[0], /https:\/\//);
+        const secureLogger = { error: sinon.stub(), warn: sinon.stub() };
+
+        validateEnvVars(validEnvironment({ NODE_URL: 'https://192.0.2.1' }), 'regtest', secureLogger);
+
+        assert.strictEqual(secureLogger.error.called, false);
+        assert.strictEqual(secureLogger.warn.called, false);
+        const ipv6Logger = { error: sinon.stub(), warn: sinon.stub() };
+
+        validateEnvVars(validEnvironment({ NODE_URL: '::1' }), 'regtest', ipv6Logger);
+
+        assert.strictEqual(ipv6Logger.error.called, false);
+        assert.strictEqual(ipv6Logger.warn.called, false);
+        const malformedLogger = { error: sinon.stub(), warn: sinon.stub() };
+        const exit = sinon.stub(process, 'exit');
+
+        validateEnvVars(validEnvironment({ NODE_URL: 'https://node.example:443' }), 'regtest', malformedLogger);
+
+        assert(exit.calledOnceWithExactly(1));
+        assert(malformedLogger.error.calledOnceWithMatch(/NODE_URL/));
     });
 
     it('creates a miner with the supplied node connection settings', function () {

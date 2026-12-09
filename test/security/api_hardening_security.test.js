@@ -11,6 +11,7 @@
 const assert = require('assert');
 const sinon = require('sinon');
 const BlockchainConnector = require('../../src/rpc/blockchain_connector');
+const { createRpcMethods } = require('../../src/api/rpc_methods');
 
 let XChainRegtestMiner;
 let miner;
@@ -39,15 +40,6 @@ function makeController() {
     return {
         async ping() {
             return { status: 'success' };
-        },
-        async send_funds({ address, amount }) {
-            let txid = null;
-            try {
-                txid = await miner.sendFundsToAddress(address, amount);
-            } catch (err) {
-                return { error: 'There was a problem sending funds' };
-            }
-            return txid;
         },
         async fill_mempool({ tx_quantity }) {
             try {
@@ -78,8 +70,7 @@ function setupMiner() {
     sinon.stub(console, 'log');
     sinon.stub(console, 'error');
 
-    // Recreate controller logic matching api.js
-    controller = makeController();
+    controller = { ...makeController(), send_funds: createRpcMethods(miner).send_funds };
 }
 
 function teardownMiner() {
@@ -101,23 +92,34 @@ describe('Security: API Hardening', function () {
         it('returns generic error for invalid address type', async function () {
             const result = await controller.send_funds({ address: 12345, amount: 1.0 });
             assert.ok(result.error);
-            assert.strictEqual(result.error, 'There was a problem sending funds');
+            assert.match(result.error, /^There was a problem sending funds/);
             assert.ok(!result.error.includes('12345'));
         });
 
         it('returns generic error for XSS in address', async function () {
+            connectorStub.sendToAddress.rejects(new Error('node rejected <script>alert(1)</script>'));
             const result = await controller.send_funds({ address: '<script>alert(1)</script>', amount: 1.0 });
-            // The validation rejects empty/non-string, but a string with XSS passes to RPC
-            // Either way, the error should be generic
-            if (result && result.error) {
-                assert.ok(!result.error.includes('<script>'));
-            }
+            assert.deepStrictEqual(result, { error: 'There was a problem sending funds' });
+            assert.ok(!result.error.includes('<script>'));
+            connectorStub.sendToAddress.resetBehavior();
+            const walletMissing = new Error('Error sending funds to address');
+            walletMissing.walletMissing = true;
+            connectorStub.sendToAddress.rejects(walletMissing);
+            sinon.stub(miner, 'reloadWallet').resolves({
+                ok: false,
+                error: new Error("Could not load wallet 'secret-wallet-name': node detail"),
+            });
+
+            const reloadResult = await controller.send_funds({ address: 'bcrt1qtest', amount: 1 });
+
+            assert.deepStrictEqual(reloadResult, { error: 'There was a problem sending funds' });
+            assert.ok(!reloadResult.error.includes('secret-wallet-name'));
         });
 
         it('returns generic error for negative amount', async function () {
             const result = await controller.send_funds({ address: 'bcrt1qtest', amount: -999 });
             assert.ok(result.error);
-            assert.strictEqual(result.error, 'There was a problem sending funds');
+            assert.match(result.error, /^There was a problem sending funds/);
             assert.ok(!result.error.includes('-999'));
         });
 
@@ -130,13 +132,13 @@ describe('Security: API Hardening', function () {
         it('returns generic error for null parameters', async function () {
             const result = await controller.send_funds({ address: null, amount: null });
             assert.ok(result.error);
-            assert.strictEqual(result.error, 'There was a problem sending funds');
+            assert.match(result.error, /^There was a problem sending funds/);
         });
 
         it('returns generic error for undefined parameters', async function () {
             const result = await controller.send_funds({ address: undefined, amount: undefined });
             assert.ok(result.error);
-            assert.strictEqual(result.error, 'There was a problem sending funds');
+            assert.match(result.error, /^There was a problem sending funds/);
         });
     });
 });
