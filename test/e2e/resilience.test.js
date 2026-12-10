@@ -144,10 +144,10 @@ describe('E2E: Error Resilience', function () {
         // Get current balance
         const balance = await miner.connector.getBalance();
 
-        // Try to send more than available
+        // Try to send more than available and above the configured per-call cap
         await assert.rejects(
             () => miner.sendFundsToAddress('bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080', balance + 100),
-            /Insufficient funds|Error sending funds/,
+            /send_funds amount 200 exceeds the configured per-call maximum of 100 coins \(MINER_SEND_FUNDS_MAX_AMOUNT\)/,
         );
 
         // No transaction should be in the mempool

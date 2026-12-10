@@ -107,13 +107,15 @@ module.exports = {
     async sendFundsToAddress(address, amount) {
         const maxAmount = sendFundsMaxAmount();
         if (typeof amount === 'number' && Number.isFinite(amount) && amount > maxAmount) {
-            throw new Error(
+            const error = new Error(
                 'send_funds amount ' +
                     amount +
                     ' exceeds the configured per-call maximum of ' +
                     maxAmount +
                     ' coins (MINER_SEND_FUNDS_MAX_AMOUNT)',
             );
+            error.callerSafe = true;
+            throw error;
         }
         return this.sendFundsUncapped(address, amount);
     },

@@ -365,7 +365,7 @@ describe('Boundary: RPC Retry and Response Shapes', function () {
 
         it('builds URL with IPv6 address', function () {
             const c = new BlockchainConnector('::1', '18332', 'u', 'p');
-            assert.strictEqual(c.url, 'http://::1:18332');
+            assert.strictEqual(c.url, 'http://[::1]:18332');
         });
 
         it('stores credentials as-is (no encoding)', function () {

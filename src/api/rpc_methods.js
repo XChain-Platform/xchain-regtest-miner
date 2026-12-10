@@ -12,6 +12,8 @@
  *
  *********************************************************************/
 
+const { logger } = require('../XChainRegtestMiner/constants.js');
+
 function createObservabilityMethods(miner, health) {
     return {
         async ping() {
@@ -41,7 +43,11 @@ function createTransactionMethods(miner) {
             try {
                 txid = await miner.sendFundsToAddress(address, amount);
             } catch (err) {
-                return { error: 'There was a problem sending funds: ' + (err && err.message ? err.message : err) };
+                if (err && err.callerSafe === true) {
+                    return { error: 'There was a problem sending funds: ' + err.message };
+                }
+                logger.error('send_funds failed: ' + (err && err.message ? err.message : err));
+                return { error: 'There was a problem sending funds' };
             }
 
             return txid;

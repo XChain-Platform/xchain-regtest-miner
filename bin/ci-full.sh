@@ -103,6 +103,7 @@ need_sib xchain-hub
 
 # --- job: test (npm ci -> npm run ci) ---------------------------------------
 run_tier "test (npm run ci)" npm run ci
+run_tier "bin test suites" npm run ci:bin
 
 # --- job: drift-guards -------------------------------------------------------
 # Run FROM the parent so sync-coins.sh sees the canonical + vendored pair the

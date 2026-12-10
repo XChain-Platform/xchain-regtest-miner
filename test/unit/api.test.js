@@ -103,7 +103,7 @@ describe('api.js', function () {
                 miner.sendFundsToAddress.rejects(new Error('no funds'));
                 const result = await controller.send_funds({ address: 'addr1', amount: 99 });
                 assert.deepStrictEqual(result, {
-                    error: 'There was a problem sending funds: no funds',
+                    error: 'There was a problem sending funds',
                 });
             });
         });

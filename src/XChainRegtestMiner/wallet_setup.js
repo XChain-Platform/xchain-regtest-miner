@@ -210,10 +210,14 @@ module.exports = {
 
     async sendFundsToAddress(address, amount) {
         if (typeof address !== 'string' || address.length === 0) {
-            throw new Error('Invalid address: must be a non-empty string');
+            const error = new Error('Invalid address: must be a non-empty string');
+            error.callerSafe = true;
+            throw error;
         }
         if (typeof amount !== 'number' || !isFinite(amount) || amount <= 0) {
-            throw new Error('Invalid amount: must be a positive finite number');
+            const error = new Error('Invalid amount: must be a positive finite number');
+            error.callerSafe = true;
+            throw error;
         }
         try {
             return await this.connector.sendToAddress(address, amount, this.fundingFeeRateSatPerVb);

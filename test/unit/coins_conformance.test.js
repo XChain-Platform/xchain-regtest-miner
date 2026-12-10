@@ -60,8 +60,12 @@ describe('coin-registry conformance (vendored copy) @regression', function () {
                 });
             }
         }
+        it('mainnet pins cover every vendored coin', function () {
+            assert.deepStrictEqual(Object.keys(CONSENSUS_CONFIG_PIN.mainnet), coins.ALLOWED_COINS);
+        });
         it('verifyConsensusPin passes for every network on the vendored bundle', function () {
-            for (const net of coins.NETWORKS) coins.verifyConsensusPin(net);
+            for (const net of coins.NETWORKS)
+                assert.deepStrictEqual(coins.verifyConsensusPin(net), { ok: true, skipped: false });
         });
     });
 

@@ -1,7 +1,7 @@
 {
     "name": "xchain-regtest-miner",
     "description": "xchain-regtest-miner handles processing transactions and mining blocks on regtest networks.",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "license": "AGPL-3.0-or-later",
     "repository": {
         "type": "git",
@@ -36,10 +36,11 @@
         "lint": "eslint .",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
-        "ci": "npm run format:check && mocha 'test/unit/**/*.test.js' --timeout 10000 --recursive --exit && npm run ci:security && npm run ci:boundary && npm run ci:integration",
+        "ci": "npm run format:check && mocha 'test/unit/**/*.test.js' --timeout 10000 --recursive --exit && npm run ci:security && npm run ci:boundary && npm run ci:integration && npm run ci:bin",
         "ci:security": "mocha --timeout 10000 --exit 'test/security/**/*.test.js'",
         "ci:boundary": "mocha --timeout 10000 --exit 'test/boundary/**/*.test.js'",
         "ci:integration": "mocha --timeout 30000 --exit 'test/integration/**/*.test.js'",
+        "ci:bin": "mocha --no-config --timeout 20000 --exit 'bin/test/**/*.test.js'",
         "test": "mocha --timeout 0 --recursive test/",
         "coverage": "c8 --reporter=text --reporter=html --include 'src/**/*.js' mocha --timeout 10000 'test/unit/**/*.test.js' --exit",
         "coverage:check": "c8 --check-coverage --lines 83.2 --statements 83.2 --branches 83.7 --functions 86.8 --reporter=text --include 'src/**/*.js' mocha --timeout 10000 'test/unit/**/*.test.js' --exit",
