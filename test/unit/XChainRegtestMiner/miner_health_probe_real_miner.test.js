@@ -81,7 +81,7 @@ function realMinerLifecycle() {
         miner.prepareWallet = async function () {
             this.walletReady = true;
         };
-        miner.connector.getRawMempool = async () => [];
+        stubNodeReads(miner);
 
         const sigBefore = snapshotSignalListeners();
         const loop = miner.start();
@@ -118,6 +118,70 @@ function realMinerLifecycle() {
     });
 }
 
+// Every RPC the connector makes goes through axios.post, so replacing it is what keeps a
+// unit run off the network: a method the harness failed to stub is recorded and refused
+// at once instead of waiting on whatever listens on the node port of the machine it runs on.
+function refuseNodeRpc(rpcCalls) {
+    return async (url, body) => {
+        rpcCalls.push(body && body.method);
+        throw new Error('unexpected RPC in this test: ' + (body && body.method));
+    };
+}
+
+// The node reads the auto-mine loop awaits besides getrawmempool. Each one is real socket
+// I/O when left to the connector, and spinUntilMineFailureStall counts event-loop turns, not
+// completed RPCs, so one slow answer from the local port exhausts the spin with no mine tried.
+function stubNodeReads(miner) {
+    miner.connector.getRawMempool = async () => [];
+    miner.connector.getBlockchainInfo = async () => ({ blocks: 100 });
+    miner.connector.getBalance = async () => null;
+}
+
+// Runs the real auto-mine loop against a node that answers the reads and refuses every
+// generatetoaddress, until the mine-failure streak stalls or the spin gives up. `wedge` names a
+// connector read that never settles, which reproduces a slow local node entirely in process.
+async function driveRefusedMines({ wedge = null } = {}) {
+    const miner = newMiner();
+    // Virtual clock: the loop's own sleeps advance it, so the idle-mine
+    // interval elapses by iteration count rather than by wall time.
+    let nowMs = 1e9;
+    const realNow = Date.now;
+    const realPost = axios.post;
+    Date.now = () => nowMs;
+    miner.sleep = async (ms) => {
+        nowMs += Number(ms) || 0;
+        await new Promise((r) => setImmediate(r));
+    };
+    miner.prepareWallet = async function () {
+        this.walletAddress = 'bcrt1qtest';
+        this.walletReady = true;
+    };
+    // The only stubs are the network boundary. getRawMempool SUCCEEDS, which
+    // is the whole point: it is what keeps consecutive_errors pinned at 1.
+    stubNodeReads(miner);
+    if (wedge) miner.connector[wedge] = () => new Promise(() => {});
+    miner.connector.generateToAddress = async () => {
+        throw new Error('node refused the mine');
+    };
+    const rpcCalls = [];
+    axios.post = refuseNodeRpc(rpcCalls);
+    await miner.setIdleMineInterval(1000);
+
+    const sigBefore = snapshotSignalListeners();
+    const loop = miner.start();
+    try {
+        await spinUntilMineFailureStall(miner);
+        return { status: miner.getStatus(), rpcCalls };
+    } finally {
+        miner._shutdown = true;
+        // A loop parked on a read that never settles cannot be joined.
+        if (!wedge) await loop;
+        Date.now = realNow;
+        axios.post = realPost;
+        dropSignalListenersAddedSince(sigBefore);
+    }
+}
+
 function realMinerFailures() {
     // The reported failure, driven through the REAL auto-mine loop: the node
     // answers getrawmempool on every cycle but refuses generatetoaddress. The
@@ -126,53 +190,41 @@ function realMinerFailures() {
     // and an unguarded probe answers {healthy:true, reason:'ok'} while block height
     // never advances. mine_failures is the streak that has to accumulate.
     it('accumulates mine_failures when only generatetoaddress fails, and stalls', async function () {
-        const miner = newMiner();
-        // Virtual clock: the loop's own sleeps advance it, so the idle-mine
-        // interval elapses by iteration count rather than by wall time.
-        let nowMs = 1e9;
-        const realNow = Date.now;
-        Date.now = () => nowMs;
-        miner.sleep = async (ms) => {
-            nowMs += Number(ms) || 0;
-            await new Promise((r) => setImmediate(r));
-        };
+        const { status, rpcCalls } = await driveRefusedMines();
+        assert.deepStrictEqual(rpcCalls, [], 'every node read in the loop must be stubbed, so no RPC reaches a socket');
+        assert.ok(
+            status.mine_failures >= STALL_ERROR_THRESHOLD,
+            'the mine-failure streak must survive the successful mempool reads between mines, got ' +
+                status.mine_failures,
+        );
+        assert.ok(
+            status.consecutive_errors <= 1,
+            'precondition: the shared counter is still being zeroed by the mempool read, got ' +
+                status.consecutive_errors,
+        );
+        const verdict = evaluateMinerHealth({ status, uptimeMs: 10 * 60000 });
+        assert.strictEqual(verdict.healthy, false, 'a miner that cannot mine must not read healthy');
+        assert.strictEqual(verdict.reason, 'mine_failures');
+    });
+}
 
-        miner.prepareWallet = async function () {
-            this.walletAddress = 'bcrt1qtest';
-            this.walletReady = true;
-        };
-        // The only stubs are the network boundary. getRawMempool SUCCEEDS, which
-        // is the whole point: it is what keeps consecutive_errors pinned at 1.
-        miner.connector.getRawMempool = async () => [];
-        miner.connector.generateToAddress = async () => {
-            throw new Error('node refused the mine');
-        };
-        await miner.setIdleMineInterval(1000);
+function realMinerSlowNodeReads() {
+    // The spin wait gives up after a fixed number of event-loop turns, so a node read that
+    // has not settled by then leaves the streak at zero whatever the loop would later do.
+    // These pin that dependency with reads that never settle, so a harness that lets a
+    // read reach the connector fails here in process rather than only on a host whose
+    // node port happens to be occupied.
+    for (const read of ['getBalance', 'getBlockchainInfo']) {
+        it('a ' + read + ' that never settles leaves the spin wait with no mine failures', async function () {
+            const { status } = await driveRefusedMines({ wedge: read });
+            assert.strictEqual(status.mine_failures, 0, 'the wedged read stands between the loop and its first mine');
+        });
+    }
 
-        const sigBefore = snapshotSignalListeners();
-        const loop = miner.start();
-        try {
-            await spinUntilMineFailureStall(miner);
-            const status = miner.getStatus();
-            assert.ok(
-                status.mine_failures >= STALL_ERROR_THRESHOLD,
-                'the mine-failure streak must survive the successful mempool reads between mines, got ' +
-                    status.mine_failures,
-            );
-            assert.ok(
-                status.consecutive_errors <= 1,
-                'precondition: the shared counter is still being zeroed by the mempool read, got ' +
-                    status.consecutive_errors,
-            );
-            const verdict = evaluateMinerHealth({ status, uptimeMs: 10 * 60000 });
-            assert.strictEqual(verdict.healthy, false, 'a miner that cannot mine must not read healthy');
-            assert.strictEqual(verdict.reason, 'mine_failures');
-        } finally {
-            miner._shutdown = true;
-            await loop;
-            Date.now = realNow;
-            dropSignalListenersAddedSince(sigBefore);
-        }
+    it('the stubbed reads reach the stall threshold inside the same spin', async function () {
+        const { status, rpcCalls } = await driveRefusedMines();
+        assert.deepStrictEqual(rpcCalls, []);
+        assert.ok(status.mine_failures >= STALL_ERROR_THRESHOLD, 'got ' + status.mine_failures);
     });
 }
 
@@ -195,7 +247,7 @@ function realMinerEmptyMines() {
             this.walletAddress = 'bcrt1qtest';
             this.walletReady = true;
         };
-        miner.connector.getRawMempool = async () => [];
+        stubNodeReads(miner);
         axios.post = async (url, body) => {
             if (body && body.method === 'generatetoaddress') return { data: { result: [], error: null, id: 1 } };
             throw new Error('unexpected RPC in this test: ' + (body && body.method));
@@ -232,5 +284,6 @@ describe('miner health probe verdict', function () {
     describe('against a real XChainRegtestMiner', realMinerBasics);
     describe('against a real XChainRegtestMiner', realMinerLifecycle);
     describe('against a real XChainRegtestMiner', realMinerFailures);
+    describe('against a real XChainRegtestMiner', realMinerSlowNodeReads);
     describe('against a real XChainRegtestMiner', realMinerEmptyMines);
 });
