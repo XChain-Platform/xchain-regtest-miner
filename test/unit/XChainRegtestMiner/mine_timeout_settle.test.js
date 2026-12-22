@@ -42,6 +42,10 @@ function wire(miner, node, { flagged, executionUncertain = false, landedBeforeTh
             throw err;
         },
         getBlockchainInfo: async () => ({ blocks: node.height }),
+        getBlockHash: async (height) => {
+            if (height < 1 || height > node.height) throw new Error('block is past the node tip');
+            return 'hash-' + height;
+        },
         reconsiderBlock: async () => {
             seen.remainingAtReconsider = node.remaining;
             return null;
@@ -169,11 +173,9 @@ describe('a failed generatetoaddress reports the blocks the node actually mined'
         const node = miningNode(2);
         wire(miner, node, { flagged: true, landedBeforeThrow: 2 });
         const before = miner._blocksMined;
-        const err = await miner.generateBlocks(4).catch((e) => e);
-        assert.strictEqual(err.timedOut, true);
+        const hashes = await miner.generateBlocks(4);
+        assert.deepStrictEqual(hashes, ['hash-101', 'hash-102', 'hash-103', 'hash-104']);
         assert.strictEqual(node.height, 104);
-        assert.strictEqual(err.minedBlocks, 4, 'blocks landed before the timeout count too');
-        assert.strictEqual(err.requestedBlocks, 4);
         assert.strictEqual(miner._blocksMined - before, 4, 'blocks_mined is credited with the mined delta');
     });
 
@@ -181,10 +183,10 @@ describe('a failed generatetoaddress reports the blocks the node actually mined'
         const node = miningNode(1);
         wire(miner, node, { flagged: true, landedBeforeThrow: 3 });
         const res = await methods.generate_blocks({ count: 4 });
-        assert.ok(res.error, 'the client did time out, so it is still an error');
-        assert.strictEqual(res.mined, 4);
-        assert.strictEqual(res.requested, 4);
-        assert.match(res.error, /mined 4 of 4 requested blocks/);
+        assert.deepStrictEqual(res, {
+            count: 4,
+            hashes: ['hash-101', 'hash-102', 'hash-103', 'hash-104'],
+        });
     });
 
     it('a timeout with nothing mined still errors, with a zero count', async function () {
@@ -235,6 +237,10 @@ function stallingConnector(node, seen, rpcInfo) {
             throw err;
         },
         getBlockchainInfo: async () => ({ blocks: node.height }),
+        getBlockHash: async (height) => {
+            if (height < 1 || height > node.height) throw new Error('block is past the node tip');
+            return 'hash-' + height;
+        },
         reconsiderBlock: async () => {
             seen.heightAtReconsider = node.height;
             return null;
@@ -274,7 +280,7 @@ async function mineThenBarriers(miner, node) {
     const nextMine = miner.generateBlocksQueued(1);
     const heightAtPause = await paused;
     await Promise.all([reconsidered, nextMine]);
-    return { err: await mine, heightAtPause };
+    return { result: await mine, heightAtPause };
 }
 
 describe('a timed-out mine settles on the node finishing the call, not on a pause between blocks', function () {
@@ -297,10 +303,10 @@ describe('a timed-out mine settles on the node finishing the call, not on a paus
             // 30 quiet polls: far past the old three-read window, inside the fallback one.
             const { node, seen } = wireStallingNode(miner, { stallSleeps: 30, rpcInfo });
             const before = miner._blocksMined;
-            const { err, heightAtPause } = await mineThenBarriers(miner, node);
-            assert.strictEqual(err.timedOut, true, 'the client did time out');
-            assert.strictEqual(err.minedBlocks, REQUESTED, 'mined is the real height delta of the call');
-            assert.strictEqual(err.requestedBlocks, REQUESTED);
+            const { result, heightAtPause } = await mineThenBarriers(miner, node);
+            assert.strictEqual(result.length, REQUESTED);
+            assert.strictEqual(result[0], 'hash-101');
+            assert.strictEqual(result[REQUESTED - 1], 'hash-400');
             assert.strictEqual(heightAtPause, H0 + REQUESTED, 'pause resolves only after the node stopped mining');
             assert.strictEqual(seen.heightAtReconsider, H0 + REQUESTED);
             assert.strictEqual(seen.heightAtNextMine, H0 + REQUESTED);
@@ -311,8 +317,8 @@ describe('a timed-out mine settles on the node finishing the call, not on a paus
 
     it('settles at once when getrpcinfo shows no generatetoaddress, without waiting out the quiet window', async function () {
         const { node } = wireStallingNode(miner, { stallSleeps: 0, rpcInfo: true });
-        const err = await miner.generateBlocks(REQUESTED).catch((e) => e);
-        assert.strictEqual(err.minedBlocks, REQUESTED);
+        const hashes = await miner.generateBlocks(REQUESTED);
+        assert.strictEqual(hashes.length, REQUESTED);
         assert.ok(miner.sleep.callCount <= 60, 'the settle stops when the call ends, not a quiet window later');
         assert.strictEqual(node.inCall, false);
     });
@@ -322,8 +328,8 @@ describe('a timed-out mine settles on the node finishing the call, not on a paus
         miner.connector.getRpcInfo = async () => {
             throw new Error('Error getting rpc info');
         };
-        const err = await miner.generateBlocks(REQUESTED).catch((e) => e);
-        assert.strictEqual(err.minedBlocks, REQUESTED);
+        const hashes = await miner.generateBlocks(REQUESTED);
+        assert.strictEqual(hashes.length, REQUESTED);
         assert.strictEqual(node.height, H0 + REQUESTED);
     });
 });
